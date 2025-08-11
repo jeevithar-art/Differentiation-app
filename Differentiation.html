@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Symbolic Differentiator & Plotter</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/mathjs/lib/browser/math.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .result-box {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            padding: 1rem;
+            border-radius: 0.75rem;
+            min-height: 70px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 1.1rem;
+            color: #1e293b;
+            overflow-x: auto;
+            white-space: pre;
+        }
+        #chartContainer {
+            position: relative;
+            height: 40vh;
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            padding: 1rem;
+            border-radius: 0.75rem;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto p-4 sm:p-6 lg:p-8 max-w-4xl">
+        <div class="bg-white shadow-lg rounded-2xl p-6 md:p-8">
+            <h1 class="text-3xl sm:text-4xl font-bold text-center text-gray-900 mb-4">
+                Symbolic Differentiator & Plotter
+            </h1>
+            <p class="text-center text-gray-600 mb-8">
+                Enter a function to find its derivative, plot it, and calculate the slope at a specific point.
+            </p>
+
+            <!-- Input Form -->
+            <div class="space-y-4 mb-6">
+                <div>
+                    <label for="functionInput" class="block text-sm font-medium text-gray-700 mb-1">Enter a function f(x)</label>
+                    <input type="text" id="functionInput" class="w-full px-4 py-3 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" placeholder="e.g., x^2 + sin(x)">
+                    <p class="text-xs text-gray-500 mt-2">Use 'x' as the variable. Use standard notation like `^` for power, `*` for multiplication.</p>
+                </div>
+                <button id="differentiateBtn" class="w-full bg-indigo-600 text-white font-semibold py-3 px-4 rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition duration-300 ease-in-out">
+                    Differentiate and Plot
+                </button>
+            </div>
+            
+            <!-- Results Section -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                <div class="space-y-4">
+                    <div>
+                        <h3 class="font-semibold text-gray-700 mb-2">Derivative:</h3>
+                        <div id="derivativeOutput" class="result-box"></div>
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-gray-700 mb-2">Simplified Derivative:</h3>
+                        <div id="simplifiedOutput" class="result-box"></div>
+                    </div>
+                    <!-- Slope Calculation Section -->
+                    <div id="slopeSection" class="hidden space-y-4 bg-gray-50 p-4 rounded-xl border border-gray-200">
+                         <h3 class="font-semibold text-gray-700">Calculate at a Point</h3>
+                         <div class="flex items-center gap-4">
+                            <input type="number" id="xValueInput" class="w-full px-4 py-2 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" placeholder="Enter x-value">
+                            <button id="calculateSlopeBtn" class="bg-green-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-green-700 transition">Calculate</button>
+                         </div>
+                         <div class="space-y-2">
+                             <div>
+                                <h4 class="font-semibold text-gray-700 mb-1 text-sm">Coordinate (x, y):</h4>
+                                <div id="coordinateOutput" class="result-box !min-h-[50px] !text-base"></div>
+                             </div>
+                             <div>
+                                <h4 class="font-semibold text-gray-700 mb-1 text-sm">Slope f'(x):</h4>
+                                <div id="slopeOutput" class="result-box !min-h-[50px] !text-base"></div>
+                             </div>
+                         </div>
+                    </div>
+                </div>
+                <div id="chartContainer">
+                    <canvas id="derivativeChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Message Box -->
+            <div id="messageBox" class="hidden mt-6 p-4 text-sm text-red-700 bg-red-100 rounded-lg" role="alert">
+                <span class="font-medium">Error:</span> <span id="errorMessage"></span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- DOM Element References ---
+        const functionInput = document.getElementById('functionInput');
+        const differentiateBtn = document.getElementById('differentiateBtn');
+        const derivativeOutput = document.getElementById('derivativeOutput');
+        const simplifiedOutput = document.getElementById('simplifiedOutput');
+        const messageBox = document.getElementById('messageBox');
+        const errorMessage = document.getElementById('errorMessage');
+        const chartCanvas = document.getElementById('derivativeChart');
+        const slopeSection = document.getElementById('slopeSection');
+        const xValueInput = document.getElementById('xValueInput');
+        const calculateSlopeBtn = document.getElementById('calculateSlopeBtn');
+        const coordinateOutput = document.getElementById('coordinateOutput');
+        const slopeOutput = document.getElementById('slopeOutput');
+
+
+        let derivativeChart; // To hold the chart instance
+        let originalExprString; // To store the original function string
+        let simplifiedExpr; // To store the simplified derivative expression
+
+        /**
+         * Differentiates the function, displays the result, and plots it.
+         */
+        function differentiateAndPlot() {
+            hideError();
+            slopeSection.classList.add('hidden'); // Hide slope section on new differentiation
+            const expression = functionInput.value;
+            originalExprString = expression; // Store the original expression
+
+            if (!expression) {
+                showError("Please enter a function.");
+                return;
+            }
+
+            try {
+                // 1. Differentiate and simplify the expression
+                const derivativeNode = math.derivative(expression, 'x');
+                const simplifiedNode = math.simplify(derivativeNode);
+                simplifiedExpr = simplifiedNode; // Store the node tree
+
+                // 2. Display the text results
+                derivativeOutput.textContent = derivativeNode.toString();
+                simplifiedOutput.textContent = simplifiedExpr.toString();
+
+                // 3. Plot the simplified derivative
+                plotFunction(simplifiedExpr);
+                
+                // 4. Show the slope calculation section
+                slopeSection.classList.remove('hidden');
+
+            } catch (e) {
+                showError(e.message);
+                derivativeOutput.textContent = '';
+                simplifiedOutput.textContent = '';
+                if (derivativeChart) {
+                    derivativeChart.destroy();
+                }
+            }
+        }
+        
+        /**
+         * Plots a given mathematical expression node tree.
+         * @param {math.Node} expressionNode - The math.js node tree to plot.
+         */
+        function plotFunction(expressionNode) {
+            try {
+                const compiledExpr = expressionNode.compile();
+
+                const xValues = math.range(-10, 10, 0.1).toArray();
+                const yValues = xValues.map(x => {
+                    try {
+                        const result = compiledExpr.evaluate({ x: x });
+                        return isFinite(result) ? result : null;
+                    } catch {
+                        return null;
+                    }
+                });
+
+                const plotData = xValues.map((x, i) => ({ x: x, y: yValues[i] }));
+                renderChart(plotData, `y = ${expressionNode.toString()}`);
+
+            } catch (e) {
+                showError(`Could not plot the derivative: ${e.message}`);
+                 if (derivativeChart) {
+                    derivativeChart.destroy();
+                }
+            }
+        }
+        
+        /**
+         * Calculates the coordinate and slope at a specific x-value.
+         */
+        function calculateAtPoint() {
+            hideError();
+            const xVal = parseFloat(xValueInput.value);
+
+            if (isNaN(xVal)) {
+                showError("Please enter a valid number for the x-value.");
+                return;
+            }
+
+            if (!simplifiedExpr || !originalExprString) {
+                showError("Please differentiate a function first.");
+                return;
+            }
+
+            try {
+                // Calculate y-value from original function
+                const originalFunc = math.compile(originalExprString);
+                const yVal = originalFunc.evaluate({ x: xVal });
+                coordinateOutput.textContent = `(${math.format(xVal, {precision: 4})}, ${math.format(yVal, {precision: 4})})`;
+
+                // Calculate slope from derivative
+                const compiledDerivative = simplifiedExpr.compile();
+                const slope = compiledDerivative.evaluate({ x: xVal });
+                
+                if (!isFinite(slope)) {
+                     showError(`The slope is undefined at x = ${xVal}.`);
+                     slopeOutput.textContent = "Undefined";
+                } else {
+                    slopeOutput.textContent = math.format(slope, {precision: 4});
+                    // Update chart to highlight the point on the derivative graph
+                    updateChartWithPoint(xVal, slope);
+                }
+
+            } catch (e) {
+                showError(`Could not perform calculation: ${e.message}`);
+                coordinateOutput.textContent = '';
+                slopeOutput.textContent = '';
+            }
+        }
+
+        /**
+         * Renders data on the Chart.js chart.
+         * @param {Array<{x: number, y: number}>} data - The data points to plot.
+         * @param {string} label - The label for the dataset.
+         */
+        function renderChart(data, label) {
+            if (derivativeChart) {
+                derivativeChart.destroy();
+            }
+            const ctx = chartCanvas.getContext('2d');
+            derivativeChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [{
+                        label: label,
+                        data: data,
+                        borderColor: 'rgb(79, 70, 229)',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        tension: 0.1,
+                        spanGaps: true,
+                        order: 1 // Ensure line is drawn behind the point
+                    },
+                    {
+                        label: 'Calculated Point',
+                        data: [], // Initially empty
+                        backgroundColor: 'rgb(220, 38, 38)',
+                        pointRadius: 5,
+                        pointHoverRadius: 7,
+                        order: 0 // Ensure point is drawn on top
+                    }]
+                },
+                options: {
+                    parsing: { xAxisKey: 'x', yAxisKey: 'y' },
+                    scales: {
+                        x: { type: 'linear', position: 'bottom', title: { display: true, text: 'x' } },
+                        y: { title: { display: true, text: 'y' } }
+                    },
+                    plugins: { legend: { display: true, position: 'top' }, tooltip: { mode: 'index', intersect: false } },
+                    responsive: true,
+                    maintainAspectRatio: false
+                }
+            });
+        }
+        
+        /**
+         * Adds a single highlighted point to the existing chart.
+         * @param {number} x - The x-coordinate of the point.
+         * @param {number} y - The y-coordinate of the point.
+         */
+        function updateChartWithPoint(x, y) {
+            if (derivativeChart) {
+                derivativeChart.data.datasets[1].data = [{x, y}];
+                derivativeChart.update();
+            }
+        }
+
+        function showError(message) {
+            errorMessage.textContent = message;
+            messageBox.classList.remove('hidden');
+        }
+
+        function hideError() {
+            messageBox.classList.add('hidden');
+        }
+
+        // --- Event Listeners ---
+        differentiateBtn.addEventListener('click', differentiateAndPlot);
+        calculateSlopeBtn.addEventListener('click', calculateAtPoint);
+        
+        functionInput.addEventListener('keyup', (event) => {
+            if (event.key === 'Enter') differentiateAndPlot();
+        });
+        xValueInput.addEventListener('keyup', (event) => {
+            if (event.key === 'Enter') calculateAtPoint();
+        });
+
+    </script>
+</body>
+</html>
